@@ -1,5 +1,5 @@
 /* Сервис-воркер: офлайн-доступ и быстрый запуск с домашнего экрана */
-const CACHE = 'deadline-tracker-v1';
+const CACHE = 'deadline-tracker-v2';
 const ASSETS = [
   './',
   './index.html',
