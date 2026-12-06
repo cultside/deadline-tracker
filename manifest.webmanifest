@@ -1,7 +1,7 @@
 {
-  "name": "Дедлайн-трекер",
+  "name": "Дедлайн",
   "short_name": "Дедлайн",
-  "description": "Чёрно-белый трекер учебных дедлайнов: что сдать, когда и сколько осталось.",
+  "description": "Трекер учебных дедлайнов",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "./?source=pwa",
@@ -9,8 +9,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#f4f4f0",
-  "theme_color": "#f4f4f0",
+  "background_color": "#f6f6f3",
+  "theme_color": "#f6f6f3",
   "categories": ["education", "productivity"],
   "icons": [
     {

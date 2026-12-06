@@ -1,16 +1,18 @@
 /* Сервис-воркер: офлайн-доступ и быстрый запуск с домашнего экрана */
-const CACHE = 'deadline-tracker-v2';
+const CACHE = 'deadline-tracker-v3';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './manifest.webmanifest',
+  './fonts/nunito-cyrillic.woff2',
+  './fonts/nunito-latin.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
   './icons/maskable-512.png',
-  './icons/favicon.svg'
+  './icons/favicon-32.png'
 ];
 
 self.addEventListener('install', (event) => {

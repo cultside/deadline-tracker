@@ -2,15 +2,14 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Дедлайн-трекер</title>
+<title>Дедлайн</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
-<meta name="description" content="Учебные дедлайны: что сдать, когда и сколько осталось. Чёрно-белый трекер задач.">
-<meta name="theme-color" content="#f4f4f0" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c0c0c" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Трекер учебных дедлайнов">
+<meta name="theme-color" content="#f6f6f3">
 <meta name="color-scheme" content="light dark">
 
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -19,68 +18,48 @@
 <meta name="apple-mobile-web-app-title" content="Дедлайн">
 <meta name="format-detection" content="telephone=no">
 
+<script>
+  try {
+    var t = localStorage.getItem('deadline-tracker.theme');
+    if (t === 'light' || t === 'dark') {
+      document.documentElement.dataset.theme = t;
+      document.documentElement.style.colorScheme = t;
+    }
+  } catch (e) {}
+</script>
+
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 <div class="app">
 
-  <header class="masthead">
-    <div class="kicker">
-      <span id="todayLabel">УЧЕБА</span>
-      <button class="icon-btn" id="menuBtn" type="button" aria-label="Меню и настройки">
-        <span aria-hidden="true">···</span>
-      </button>
-    </div>
-
-    <h1 class="title">
-      <span class="title__solid">ДЕДЛАЙН</span>
-      <span class="title__outline">ТРЕКЕР</span>
-    </h1>
-
-    <p class="tagline">Что сдать, когда и сколько осталось.</p>
-
-    <div class="stats" role="group" aria-label="Сводка">
-      <div class="stat">
-        <span class="stat__num" id="statActive">0</span>
-        <span class="stat__cap">в работе</span>
-      </div>
-      <div class="stat stat--accent">
-        <span class="stat__num" id="statOverdue">0</span>
-        <span class="stat__cap">просрочено</span>
-      </div>
-      <div class="stat">
-        <span class="stat__num" id="statDone">0</span>
-        <span class="stat__cap">сделано</span>
-      </div>
-    </div>
-
-    <div class="progress" aria-hidden="true"><span id="progressBar" class="progress__bar"></span></div>
-    <p class="progress__cap"><span id="progressText">0 из 0 задач закрыто</span></p>
+  <header class="top">
+    <h1 class="brand">Дедлайн</h1>
+    <button class="icon" id="menuBtn" type="button" aria-label="Меню">
+      <span aria-hidden="true">···</span>
+    </button>
   </header>
 
-  <div class="install-hint" id="installHint" hidden>
-    <div class="install-hint__head">
-      <strong>Поставить на iPhone</strong>
-      <button class="icon-btn icon-btn--small" id="dismissHint" type="button" aria-label="Скрыть подсказку">×</button>
+  <section class="summary" aria-label="Сводка">
+    <div class="summary__row">
+      <p class="summary__count"><b id="statActive">0</b><span id="statWord">задач</span></p>
+      <p class="summary__flag" id="summaryFlag"></p>
     </div>
-    <p>Откройте сайт в Safari → кнопка «Поделиться» <span class="boxed">↑</span> → «На экран „Домой“».</p>
-  </div>
+    <div class="bar" aria-hidden="true"><span id="progressBar"></span></div>
+  </section>
 
   <nav class="filters" id="filters" aria-label="Фильтры">
-    <button class="chip is-active" type="button" data-filter="all">Все <b data-count="all">0</b></button>
-    <button class="chip" type="button" data-filter="today">Сегодня <b data-count="today">0</b></button>
-    <button class="chip" type="button" data-filter="week">Неделя <b data-count="week">0</b></button>
-    <button class="chip" type="button" data-filter="overdue">Просрочено <b data-count="overdue">0</b></button>
-    <button class="chip" type="button" data-filter="done">Готово <b data-count="done">0</b></button>
+    <button class="f is-active" type="button" data-filter="all">Все</button>
+    <button class="f" type="button" data-filter="today">Сегодня</button>
+    <button class="f" type="button" data-filter="overdue">Просрочено</button>
+    <button class="f" type="button" data-filter="done">Готово</button>
   </nav>
 
   <main id="list" class="list" aria-live="polite"></main>
 
-  <div class="dock">
-    <button class="dock__btn" id="addBtn" type="button">
-      <span class="dock__plus" aria-hidden="true">+</span> Новая задача
-    </button>
-  </div>
+  <button class="fab" id="addBtn" type="button" aria-label="Новая задача">
+    <span aria-hidden="true">+</span>
+  </button>
 
 </div>
 
@@ -90,7 +69,7 @@
     <div class="sheet__grip" aria-hidden="true"></div>
     <div class="sheet__head">
       <h2 class="sheet__title" id="sheetTitle">Новая задача</h2>
-      <button class="icon-btn" id="closeSheet" type="button" aria-label="Закрыть">×</button>
+      <button class="icon icon--close" id="closeSheet" type="button" aria-label="Закрыть">×</button>
     </div>
 
     <form id="taskForm" novalidate>
@@ -100,20 +79,19 @@
                placeholder="Курсовая по матану" autocomplete="off" maxlength="140" required>
       </label>
 
-      <div class="field-row">
-        <label class="field">
-          <span class="field__label">Предмет</span>
-          <input class="field__input" id="fSubject" name="subject" type="text" list="subjectList"
-                 placeholder="Матан" autocomplete="off" maxlength="40">
-          <datalist id="subjectList"></datalist>
-        </label>
-        <div class="field">
-          <span class="field__label">Приоритет</span>
-          <div class="seg" id="prioritySeg" role="group" aria-label="Приоритет">
-            <button type="button" class="seg__btn" data-priority="low">низкий</button>
-            <button type="button" class="seg__btn is-active" data-priority="normal">обычный</button>
-            <button type="button" class="seg__btn" data-priority="high">срочно</button>
-          </div>
+      <label class="field">
+        <span class="field__label">Предмет</span>
+        <input class="field__input" id="fSubject" name="subject" type="text" list="subjectList"
+               placeholder="Матан" autocomplete="off" maxlength="40">
+        <datalist id="subjectList"></datalist>
+      </label>
+
+      <div class="field">
+        <span class="field__label">Приоритет</span>
+        <div class="seg" id="prioritySeg" role="group" aria-label="Приоритет">
+          <button type="button" class="seg__btn" data-priority="low">низкий</button>
+          <button type="button" class="seg__btn is-active" data-priority="normal">обычный</button>
+          <button type="button" class="seg__btn" data-priority="high">срочный</button>
         </div>
       </div>
 
@@ -131,21 +109,21 @@
       <div class="quick" id="quickDates">
         <button type="button" data-quick="0">сегодня</button>
         <button type="button" data-quick="1">завтра</button>
-        <button type="button" data-quick="3">+3 дня</button>
-        <button type="button" data-quick="7">через неделю</button>
+        <button type="button" data-quick="3">+3</button>
+        <button type="button" data-quick="7">неделя</button>
       </div>
 
       <label class="field">
-        <span class="field__label">Заметка <em>необязательно</em></span>
+        <span class="field__label">Заметка</span>
         <textarea class="field__input field__input--area" id="fNotes" name="notes" rows="2"
-                  placeholder="Что нужно не забыть" maxlength="600"></textarea>
+                  placeholder="Необязательно" maxlength="600"></textarea>
       </label>
 
-      <p class="form-error" id="formError" role="alert" hidden>Впишите, что нужно сдать, и выберите дату.</p>
+      <p class="form-error" id="formError" role="alert" hidden>Нужны название и дата</p>
 
       <div class="sheet__actions">
         <button class="btn btn--primary" type="submit" id="submitBtn">Сохранить</button>
-        <button class="btn btn--danger" type="button" id="deleteBtn" hidden>Удалить</button>
+        <button class="btn btn--ghost" type="button" id="deleteBtn" hidden>Удалить</button>
       </div>
     </form>
   </section>
@@ -157,30 +135,31 @@
     <div class="sheet__grip" aria-hidden="true"></div>
     <div class="sheet__head">
       <h2 class="sheet__title" id="menuTitle">Ещё</h2>
-      <button class="icon-btn" id="closeMenu" type="button" aria-label="Закрыть">×</button>
+      <button class="icon icon--close" id="closeMenu" type="button" aria-label="Закрыть">×</button>
     </div>
 
     <div class="menu">
+      <button class="menu__item" type="button" id="themeBtn" aria-pressed="false">
+        <span>Тёмная тема</span>
+        <span class="switch" id="themeSwitch" aria-hidden="true"></span>
+      </button>
       <button class="menu__item" type="button" id="installBtn">
-        <span>Установка на iPhone</span><span class="menu__arrow">→</span>
+        <span>Установка на iPhone</span>
       </button>
       <button class="menu__item" type="button" id="exportBtn">
-        <span>Скачать резервную копию</span><span class="menu__arrow">↓</span>
+        <span>Скачать копию</span>
       </button>
       <button class="menu__item" type="button" id="importBtn">
-        <span>Загрузить копию</span><span class="menu__arrow">↑</span>
+        <span>Загрузить копию</span>
       </button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
       <button class="menu__item" type="button" id="clearDoneBtn">
-        <span>Убрать выполненные</span><span class="menu__arrow">×</span>
+        <span>Убрать выполненные</span>
       </button>
-      <button class="menu__item menu__item--danger" type="button" id="resetBtn">
-        <span>Удалить все задачи</span><span class="menu__arrow">×</span>
+      <button class="menu__item menu__item--quiet" type="button" id="resetBtn">
+        <span>Удалить всё</span>
       </button>
     </div>
-
-    <p class="menu__note">Задачи хранятся на этом устройстве и остаются после закрытия приложения. Резервная копия — на случай смены телефона.</p>
-    <p class="menu__meta">Дедлайн-трекер · v1.0</p>
   </section>
 </div>
 
@@ -190,15 +169,14 @@
     <div class="sheet__grip" aria-hidden="true"></div>
     <div class="sheet__head">
       <h2 class="sheet__title" id="installTitle">Ярлык на iPhone</h2>
-      <button class="icon-btn" id="closeInstall" type="button" aria-label="Закрыть">×</button>
+      <button class="icon icon--close" id="closeInstall" type="button" aria-label="Закрыть">×</button>
     </div>
     <ol class="steps">
-      <li><span class="steps__n">01</span><span class="steps__text">Откройте сайт в <strong>Safari</strong> (именно в Safari, не в Chrome).</span></li>
-      <li><span class="steps__n">02</span><span class="steps__text">Нажмите кнопку «Поделиться» <span class="boxed">↑</span> в нижней панели.</span></li>
-      <li><span class="steps__n">03</span><span class="steps__text">Пролистайте и выберите <strong>«На экран „Домой“»</strong>.</span></li>
-      <li><span class="steps__n">04</span><span class="steps__text">Нажмите <strong>«Добавить»</strong> — ярлык появится на рабочем столе.</span></li>
+      <li><span class="steps__n">1</span><span class="steps__text">Открыть сайт в <b>Safari</b></span></li>
+      <li><span class="steps__n">2</span><span class="steps__text">Нажать «Поделиться» <span class="boxed">↑</span></span></li>
+      <li><span class="steps__n">3</span><span class="steps__text">Выбрать «На экран „Домой“»</span></li>
+      <li><span class="steps__n">4</span><span class="steps__text">Нажать «Добавить»</span></li>
     </ol>
-    <p class="menu__note">Приложение откроется без адресной строки, как обычное. Задачи сохраняются на устройстве.</p>
     <div class="sheet__actions">
       <button class="btn btn--primary" type="button" id="installDone">Понятно</button>
     </div>
@@ -207,7 +185,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<noscript><p style="padding:24px;font-family:sans-serif">Для работы трекера нужен JavaScript.</p></noscript>
+<noscript><p style="padding:24px;font-family:sans-serif">Нужен JavaScript.</p></noscript>
 
 <script src="./app.js"></script>
 </body>

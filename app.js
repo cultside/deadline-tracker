@@ -1,13 +1,13 @@
 /* =============================================================
-   Дедлайн-трекер — логика приложения
-   Данные хранятся в localStorage (никакой SQL не нужен).
+   Дедлайн — трекер учебных дедлайнов
+   Данные и тема хранятся в localStorage.
    ============================================================= */
 (function () {
   'use strict';
 
   var STORAGE_KEY = 'deadline-tracker.v1';
   var BACKUP_KEY = 'deadline-tracker.v1.backup';
-  var HINT_KEY = 'deadline-tracker.hint-dismissed';
+  var THEME_KEY = 'deadline-tracker.theme';
   var DEFAULT_TIME = '23:59';
 
   var state = { tasks: [], filter: 'all' };
@@ -15,7 +15,6 @@
   var deleteArmed = false;
   var deleteTimer = null;
 
-  /* ---------------- элементы ---------------- */
   var $ = function (sel) { return document.querySelector(sel); };
   var listEl = $('#list');
   var overlay = $('#overlay');
@@ -51,21 +50,11 @@
   }
 
   function pad(n) { return n < 10 ? '0' + n : String(n); }
-
-  function toDateInput(d) {
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  }
-
-  function startOfDay(d) {
-    var x = new Date(d.getTime());
-    x.setHours(0, 0, 0, 0);
-    return x;
-  }
+  function toDateInput(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function startOfDay(d) { var x = new Date(d.getTime()); x.setHours(0, 0, 0, 0); return x; }
 
   function sameDay(a, b) {
-    return a.getFullYear() === b.getFullYear() &&
-      a.getMonth() === b.getMonth() &&
-      a.getDate() === b.getDate();
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   }
 
   function plural(n, forms) {
@@ -77,47 +66,75 @@
 
   function taskDate(task) { return new Date(task.due); }
 
-  function spanParts(ms) {
+  function shortSpan(ms) {
     var mins = Math.max(1, Math.round(ms / 60000));
-    if (mins < 60) return { n: mins, forms: ['минута', 'минуты', 'минут'], fem: true };
+    if (mins < 60) return mins + ' мин';
     var hours = Math.round(ms / 3600000);
-    if (hours < 24) return { n: hours, forms: ['час', 'часа', 'часов'], fem: false };
+    if (hours < 24) return hours + ' ч';
     var days = Math.round(ms / 86400000);
-    return { n: days, forms: ['день', 'дня', 'дней'], fem: false };
+    return days + ' ' + plural(days, ['день', 'дня', 'дней']);
   }
 
-  function spanText(ms) {
-    var p = spanParts(ms);
-    return p.n + ' ' + plural(p.n, p.forms);
-  }
-
-  function leftText(ms) {
-    var p = spanParts(ms);
-    if (p.n === 1) return (p.fem ? 'осталась' : 'остался') + ' 1 ' + p.forms[0];
-    return 'осталось ' + p.n + ' ' + plural(p.n, p.forms);
-  }
-
-  function countdownOf(task, now) {
-    if (task.done) return { text: 'закрыто', tone: '' };
+  function whenOf(task, now) {
+    if (task.done) return { text: 'готово', tone: '' };
     var diff = taskDate(task).getTime() - now.getTime();
-    if (diff < 0) return { text: 'просрочено на ' + spanText(-diff), tone: 'overdue' };
-    if (diff < 3600000) return { text: 'меньше часа', tone: 'soon' };
-    return {
-      text: leftText(diff),
-      tone: diff < 86400000 ? 'soon' : ''
-    };
+    if (diff < 0) return { text: shortSpan(-diff) + ' назад', tone: 'overdue' };
+    return { text: shortSpan(diff), tone: diff < 86400000 ? 'soon' : '' };
   }
 
   var dayFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
-  var longFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+  var longDayFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 
   function dueLabel(task, now) {
     var d = taskDate(task);
     var time = pad(d.getHours()) + ':' + pad(d.getMinutes());
-    if (sameDay(d, now)) return 'сегодня · ' + time;
+    if (sameDay(d, now)) return 'сегодня, ' + time;
     var tomorrow = new Date(now.getTime() + 86400000);
-    if (sameDay(d, tomorrow)) return 'завтра · ' + time;
-    return dayFmt.format(d).replace(/\./g, '') + ' · ' + time;
+    if (sameDay(d, tomorrow)) return 'завтра, ' + time;
+    var sameYear = d.getFullYear() === now.getFullYear();
+    var day = sameYear
+      ? dayFmt.format(d).replace(/\./g, '')
+      : longDayFmt.format(d) + ' ' + d.getFullYear();
+    return day + ', ' + time;
+  }
+
+  /* ---------------- тема ---------------- */
+  function storedTheme() {
+    try {
+      var t = localStorage.getItem(THEME_KEY);
+      return (t === 'light' || t === 'dark') ? t : null;
+    } catch (e) { return null; }
+  }
+
+  function effectiveDark() {
+    var t = storedTheme();
+    if (t) return t === 'dark';
+    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+
+  function applyTheme() {
+    var root = document.documentElement;
+    var t = storedTheme();
+    if (t) {
+      root.dataset.theme = t;
+      root.style.colorScheme = t;
+    } else {
+      delete root.dataset.theme;
+      root.style.colorScheme = 'light dark';
+    }
+    var dark = effectiveDark();
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#0e0e0e' : '#f6f6f3');
+    var sw = $('#themeSwitch');
+    if (sw) sw.classList.toggle('is-on', dark);
+    var btn = $('#themeBtn');
+    if (btn) btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+  }
+
+  function toggleTheme() {
+    var next = effectiveDark() ? 'light' : 'dark';
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    applyTheme();
   }
 
   /* ---------------- хранилище ---------------- */
@@ -147,9 +164,7 @@
       var arr = Array.isArray(parsed) ? parsed : parsed.tasks;
       if (!Array.isArray(arr)) return null;
       return arr.map(normalizeTask).filter(Boolean);
-    } catch (e) {
-      return null;
-    }
+    } catch (e) { return null; }
   }
 
   function load() {
@@ -164,7 +179,7 @@
       localStorage.setItem(STORAGE_KEY, payload);
       localStorage.setItem(BACKUP_KEY, payload);
     } catch (e) {
-      toast('Не удалось сохранить: память переполнена');
+      toast('Не удалось сохранить');
     }
   }
 
@@ -178,8 +193,8 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       toastEl.classList.remove('is-visible');
-      setTimeout(function () { toastEl.hidden = true; }, 240);
-    }, 2100);
+      setTimeout(function () { toastEl.hidden = true; }, 200);
+    }, 1800);
   }
 
   /* ---------------- вычисления ---------------- */
@@ -220,11 +235,6 @@
   var GROUP_ORDER = ['overdue', 'today', 'tomorrow', 'week', 'later', 'done'];
 
   /* ---------------- отрисовка ---------------- */
-  function renderHeader() {
-    var now = new Date();
-    $('#todayLabel').textContent = 'Учеба · ' + longFmt.format(now);
-  }
-
   function renderStats() {
     var now = new Date();
     var active = 0, overdue = 0, done = 0;
@@ -233,80 +243,66 @@
       active++;
       if (isOverdue(t, now)) overdue++;
     });
-    var total = state.tasks.length;
-    var pct = total ? Math.round((done / total) * 100) : 0;
 
     $('#statActive').textContent = active;
-    $('#statOverdue').textContent = overdue;
-    $('#statDone').textContent = done;
+    $('#statWord').textContent = plural(active, ['задача', 'задачи', 'задач']);
+
+    var flag = $('#summaryFlag');
+    if (overdue) {
+      flag.textContent = 'просрочено ' + overdue;
+      flag.className = 'summary__flag summary__flag--alert';
+    } else if (done) {
+      flag.textContent = 'закрыто ' + done;
+      flag.className = 'summary__flag';
+    } else {
+      flag.textContent = '';
+      flag.className = 'summary__flag';
+    }
+
+    var total = active + done;
+    var pct = total ? Math.round((done / total) * 100) : 0;
     $('#progressBar').style.width = pct + '%';
-    $('#progressText').textContent = total
-      ? done + ' из ' + total + ' ' + plural(total, ['задачи', 'задач', 'задач']) + ' закрыто · ' + pct + '%'
-      : 'Пока ни одной задачи';
   }
 
   function renderChips() {
-    var now = new Date();
-    ['all', 'today', 'week', 'overdue', 'done'].forEach(function (f) {
-      var n = state.tasks.filter(function (t) { return matches(t, f, now); }).length;
-      var el = document.querySelector('[data-count="' + f + '"]');
-      if (el) el.textContent = n;
-    });
-    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (chip) {
+    Array.prototype.forEach.call(document.querySelectorAll('.f'), function (chip) {
       chip.classList.toggle('is-active', chip.getAttribute('data-filter') === state.filter);
     });
   }
 
   function cardHtml(task, now) {
-    var due = taskDate(task);
-    var cd = countdownOf(task, now);
+    var when = whenOf(task, now);
     var cls = ['task'];
     if (task.priority === 'high') cls.push('task--high');
     if (task.done) cls.push('task--done');
 
-    var badge = '';
-    if (task.priority === 'high') badge = '<span class="badge badge--high">срочно</span>';
-    else if (task.priority === 'low') badge = '<span class="badge badge--low">низкий</span>';
-
-    var meta = '';
-    if (task.subject) {
-      meta += '<span class="task__subject">' + escapeHtml(task.subject) + '</span><span class="task__sep">/</span>';
-    }
-    meta += '<span>' + escapeHtml(dueLabel(task, now)) + '</span>';
-
-    var note = task.notes
-      ? '<p class="task__note">' + escapeHtml(task.notes) + '</p>'
-      : '';
+    var metaParts = [];
+    if (task.subject) metaParts.push(escapeHtml(task.subject));
+    metaParts.push(escapeHtml(dueLabel(task, now)));
 
     return '' +
       '<article class="' + cls.join(' ') + '" data-id="' + escapeHtml(task.id) + '" tabindex="0" role="button" aria-label="' + escapeHtml(task.title) + '">' +
         '<button class="task__check" type="button" data-action="toggle" aria-pressed="' + (task.done ? 'true' : 'false') + '" aria-label="' + (task.done ? 'Вернуть в работу' : 'Отметить выполненной') + '"></button>' +
         '<div class="task__body">' +
-          '<div class="task__meta">' + meta + '</div>' +
-          '<h3 class="task__title">' + escapeHtml(task.title) + '</h3>' +
-          note +
-          '<div class="task__foot">' + badge +
-            '<span class="countdown' + (cd.tone ? ' countdown--' + cd.tone : '') + '" data-countdown="' + escapeHtml(task.due) + '">' + cd.text + '</span>' +
+          '<div class="task__top">' +
+            '<h3 class="task__title">' + escapeHtml(task.title) + '</h3>' +
+            '<span class="task__when' + (when.tone ? ' task__when--' + when.tone : '') + '" data-when="' + escapeHtml(task.due) + '">' + when.text + '</span>' +
           '</div>' +
+          '<p class="task__meta">' + metaParts.join(' · ') + '</p>' +
         '</div>' +
       '</article>';
   }
 
   function emptyHtml() {
     var map = {
-      all: ['—', 'Пока ни одной задачи.', 'Добавьте первую — кнопка внизу.'],
-      today: ['—', 'На сегодня пусто.', 'Хороший день, чтобы выдохнуть.'],
-      week: ['—', 'На неделю пусто.', 'Ближайшие 7 дней свободны.'],
-      overdue: ['—', 'Просрочек нет.', 'Так и держите.'],
-      done: ['—', 'Ничего не закрыто.', 'Отметьте задачу галочкой.']
+      all: 'Пока пусто',
+      today: 'На сегодня пусто',
+      week: 'На неделю пусто',
+      overdue: 'Просрочек нет',
+      done: 'Ничего не закрыто'
     };
-    var m = map[state.filter] || map.all.slice();
-    if (state.filter === 'all' && state.tasks.length) {
-      m = ['—', 'Всё закрыто.', 'Отдыхайте — или добавьте новую задачу.'];
-    }
-    return '<div class="empty"><p class="empty__mark">' + m[0] + '</p>' +
-      '<p class="empty__text">' + m[1] + '</p>' +
-      '<p class="empty__hint">' + m[2] + '</p></div>';
+    var text = map[state.filter] || map.all;
+    return '<div class="empty">' + text + '</div>';
   }
 
   function renderList() {
@@ -329,17 +325,14 @@
       var items = buckets[g];
       if (!items || !items.length) return;
       items.sort(function (a, b) {
-        if (g === 'done') {
-          return new Date(b.completedAt || 0) - new Date(a.completedAt || 0);
-        }
+        if (g === 'done') return new Date(b.completedAt || 0) - new Date(a.completedAt || 0);
         return taskDate(a) - taskDate(b);
       });
 
       html += '<section class="group group--' + g + '">' +
         '<div class="group__head">' +
           '<h2 class="group__title">' + GROUP_TITLES[g] + '</h2>' +
-          '<span class="group__count">' + items.length + '</span>' +
-          '<span class="group__rule"></span>' +
+          (items.length > 1 ? '<span class="group__count">' + items.length + '</span>' : '') +
         '</div>' +
         items.map(function (t) { return cardHtml(t, now); }).join('') +
       '</section>';
@@ -348,8 +341,24 @@
     listEl.innerHTML = html;
   }
 
+  function renderSubjects() {
+    var seen = {};
+    var subjects = [];
+    state.tasks.forEach(function (t) {
+      var s = (t.subject || '').trim();
+      if (!s) return;
+      var k = s.toLowerCase();
+      if (seen[k]) return;
+      seen[k] = true;
+      subjects.push(s);
+    });
+    subjects.sort();
+    document.getElementById('subjectList').innerHTML = subjects.map(function (s) {
+      return '<option value="' + escapeHtml(s) + '"></option>';
+    }).join('');
+  }
+
   function render() {
-    renderHeader();
     renderStats();
     renderChips();
     renderList();
@@ -358,12 +367,14 @@
 
   function refreshCountdowns() {
     var now = new Date();
-    Array.prototype.forEach.call(document.querySelectorAll('[data-countdown]'), function (el) {
-      var task = state.tasks.filter(function (t) { return t.id === el.closest('.task').getAttribute('data-id'); })[0];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-when]'), function (el) {
+      var card = el.closest('.task');
+      if (!card) return;
+      var task = state.tasks.filter(function (t) { return t.id === card.getAttribute('data-id'); })[0];
       if (!task) return;
-      var cd = countdownOf(task, now);
-      el.textContent = cd.text;
-      el.className = 'countdown' + (cd.tone ? ' countdown--' + cd.tone : '');
+      var when = whenOf(task, now);
+      el.textContent = when.text;
+      el.className = 'task__when' + (when.tone ? ' task__when--' + when.tone : '');
     });
   }
 
@@ -374,6 +385,8 @@
     el.hidden = false;
     lockCount++;
     document.documentElement.classList.add('is-locked');
+    toastEl.classList.remove('is-visible');
+    toastEl.hidden = true;
   }
 
   function closeSheet(el) {
@@ -383,10 +396,8 @@
     if (!lockCount) document.documentElement.classList.remove('is-locked');
   }
 
-  var openOverlays = function () { return [overlay, menuOverlay, installOverlay]; };
-
   function closeAllSheets() {
-    openOverlays().forEach(closeSheet);
+    [overlay, menuOverlay, installOverlay].forEach(closeSheet);
   }
 
   /* ---------------- форма ---------------- */
@@ -482,7 +493,7 @@
         done: false,
         createdAt: new Date().toISOString()
       }));
-      toast('Задача добавлена');
+      toast('Добавлено');
     }
 
     persist();
@@ -504,7 +515,7 @@
     persist();
     render();
     closeEditor();
-    toast('Задача удалена');
+    toast('Удалено');
   });
 
   prioritySeg.addEventListener('click', function (e) {
@@ -551,41 +562,34 @@
     task.completedAt = task.done ? new Date().toISOString() : null;
     persist();
     render();
-    if (task.done) toast('Закрыто');
+    if (task.done) toast('Готово');
   }
 
   /* ---------------- фильтры ---------------- */
   $('#filters').addEventListener('click', function (e) {
-    var chip = e.target.closest('.chip');
+    var chip = e.target.closest('.f');
     if (!chip) return;
     state.filter = chip.getAttribute('data-filter');
     renderChips();
     renderList();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
   /* ---------------- меню ---------------- */
-  $('#menuBtn').addEventListener('click', function () {
-    openSheet(menuOverlay);
-  });
+  $('#menuBtn').addEventListener('click', function () { openSheet(menuOverlay); });
   $('#closeMenu').addEventListener('click', function () { closeSheet(menuOverlay); });
   $('#closeSheet').addEventListener('click', closeEditor);
   $('#closeInstall').addEventListener('click', function () { closeSheet(installOverlay); });
   $('#installDone').addEventListener('click', function () { closeSheet(installOverlay); });
-
   $('#addBtn').addEventListener('click', function () { openEditor(null); });
+
+  $('#themeBtn').addEventListener('click', toggleTheme);
 
   $('#installBtn').addEventListener('click', function () {
     closeSheet(menuOverlay);
     openSheet(installOverlay);
   });
 
-  $('#dismissHint').addEventListener('click', function () {
-    $('#installHint').hidden = true;
-    try { localStorage.setItem(HINT_KEY, '1'); } catch (e) {}
-  });
-
-  openOverlays().forEach(function (ov) {
+  [overlay, menuOverlay, installOverlay].forEach(function (ov) {
     ov.addEventListener('click', function (e) {
       if (e.target !== ov) return;
       if (ov === overlay) closeEditor(); else closeSheet(ov);
@@ -623,7 +627,7 @@
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
     closeSheet(menuOverlay);
-    toast('Копия сохранена в файл');
+    toast('Копия сохранена');
   });
 
   $('#importBtn').addEventListener('click', function () { importFile.click(); });
@@ -654,7 +658,7 @@
         persist();
         render();
         closeSheet(menuOverlay);
-        toast(added ? 'Добавлено задач: ' + added : 'Новых задач не найдено');
+        toast(added ? 'Добавлено ' + added : 'Нового нет');
       } catch (err) {
         toast('Не удалось прочитать файл');
       }
@@ -667,19 +671,20 @@
     var armed = false;
     var timer = null;
     btn.addEventListener('click', function () {
+      var label = btn.querySelector('span');
       if (!armed) {
         armed = true;
-        btn.dataset.label = btn.querySelector('span').textContent;
-        btn.querySelector('span').textContent = 'Нажмите ещё раз';
+        btn.dataset.label = label.textContent;
+        label.textContent = 'Нажмите ещё раз';
         timer = setTimeout(function () {
           armed = false;
-          btn.querySelector('span').textContent = btn.dataset.label;
+          label.textContent = btn.dataset.label;
         }, 4000);
         return;
       }
       clearTimeout(timer);
       armed = false;
-      btn.querySelector('span').textContent = btn.dataset.label;
+      label.textContent = btn.dataset.label;
       action();
     });
   }
@@ -691,7 +696,7 @@
     persist();
     render();
     closeSheet(menuOverlay);
-    toast('Выполненные убраны');
+    toast('Убрано');
   });
 
   armableButton($('#resetBtn'), function () {
@@ -699,53 +704,22 @@
     persist();
     render();
     closeSheet(menuOverlay);
-    toast('Все задачи удалены');
+    toast('Всё удалено');
   });
 
-  /* ---------------- подсказка установки ---------------- */
-  function isIOS() {
-    return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  }
-
-  function isStandalone() {
-    return navigator.standalone === true ||
-      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
-  }
-
-  function maybeShowHint() {
-    var dismissed = false;
-    try { dismissed = localStorage.getItem(HINT_KEY) === '1'; } catch (e) {}
-    if (dismissed || isStandalone() || !isIOS()) return;
-    $('#installHint').hidden = false;
-  }
-
-  /* ---------------- данные предметов ---------------- */
-  function renderSubjects() {
-    var seen = {};
-    var subjects = [];
-    state.tasks.forEach(function (t) {
-      var s = (t.subject || '').trim();
-      if (!s) return;
-      var k = s.toLowerCase();
-      if (seen[k]) return;
-      seen[k] = true;
-      subjects.push(s);
-    });
-    subjects.sort();
-    document.getElementById('subjectList').innerHTML = subjects.map(function (s) {
-      return '<option value="' + escapeHtml(s) + '"></option>';
-    }).join('');
-  }
-
-  /* ---------------- синхронизация между вкладками ---------------- */
+  /* ---------------- синхронизация и таймеры ---------------- */
   window.addEventListener('storage', function (e) {
-    if (e.key !== STORAGE_KEY) return;
-    load();
-    render();
+    if (e.key === STORAGE_KEY) { load(); render(); }
+    if (e.key === THEME_KEY) applyTheme();
   });
 
-  /* ---------------- таймеры ---------------- */
+  var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  if (media) {
+    var onScheme = function () { applyTheme(); };
+    if (media.addEventListener) media.addEventListener('change', onScheme);
+    else if (media.addListener) media.addListener(onScheme);
+  }
+
   var lastDay = new Date().toDateString();
   setInterval(function () {
     if (document.hidden) return;
@@ -766,9 +740,9 @@
   });
 
   /* ---------------- запуск ---------------- */
+  applyTheme();
   load();
   render();
-  setTimeout(maybeShowHint, 600);
 
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     window.addEventListener('load', function () {
