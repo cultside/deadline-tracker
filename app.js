@@ -14,6 +14,7 @@
   var editingId = null;
   var deleteArmed = false;
   var deleteTimer = null;
+  var swReg = null;
 
   var $ = function (sel) { return document.querySelector(sel); };
   var listEl = $('#list');
@@ -736,6 +737,7 @@
     if (!document.hidden) {
       render();
       lastDay = new Date().toDateString();
+      if (swReg) swReg.update().catch(function () {});
     }
   });
 
@@ -745,8 +747,20 @@
   render();
 
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloading = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloading) return;
+      reloading = true;
+      location.reload();
+    });
+
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').catch(function () {});
+      navigator.serviceWorker.register('./sw.js').then(function (reg) {
+        swReg = reg;
+        reg.update().catch(function () {});
+      }).catch(function () {});
     });
   }
 })();
